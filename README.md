@@ -648,6 +648,115 @@ bandwidth information.
 **Supported-OC**: An 8 bit unsigned integer representing a supported operating 
 class broadcast by the AP, as defined in [IEEE80211] Annex E.
 
+### WBA-WAN-Free-Capacity Attribute
+
+Used to signal how much capacity is still free on the connection between the
+access network and the Internet. This connection is shared by all users of a
+site, so a session can be slow on a good radio link when it is full.
+
+The free capacity is the configured capacity of the WAN connection minus all
+traffic on it, including traffic that does not come from the Wi-Fi network, and
+it is never less than 0. The configured capacity is the contracted rate of the
+connection, or the rate of a traffic shaper if that is lower. On a best-effort
+connection the real capacity can be lower than the contracted rate, so the
+reported value is then an upper bound. Where no rate can be configured, e.g., on
+a cellular or satellite connection, the free capacity is not known.
+
+A NAS that does not have this information, e.g., an access point that only knows
+its own uplink, does not include the attribute. The information can come from
+the Internet gateway, directly or through a controller.
+
+A sample is the average free capacity over one Sample-Period in one direction.
+The traffic is the difference of two counter readings divided by the time
+between them. The samples follow each other without gaps or overlap. A sample is
+not valid, and is left out, when a counter could not be read or has decreased,
+or when the capacity is not known. The time window ends with the newest sample,
+and does not go back to before a change of the active WAN connections. Algorithm
+6 needs at least 30 valid samples, otherwise the value is not known.
+
+Where a site has more than one WAN connection, the values are for the connection
+used by the WLAN associated with the RADIUS session. If the NAS does not know
+which one that is, it takes the lowest value of the active connections for each
+sample and direction, and leaves out a connection with an unknown capacity.
+Values of different connections MUST NOT be added.
+
+The NAS MUST NOT include this attribute when the newest sample is older than 180
+seconds, or when neither direction is known. A missing attribute means that the
+free capacity is not known. It does not mean 0.
+
+The reported values are measurements of the past. They are not a forecast and do
+not reserve any capacity, and the same free capacity is reported for every
+session that uses the same WAN connection.
+
+More than one instance can be included, e.g., the 5th percentile and the linear
+average of the same samples. Values from different sites can only be compared
+when the Algorithm, the Time-Window, the Sample-Period and the percentile are
+the same. Where there is no reason to use something else, the NAS SHOULD use a
+Time-Window of 900 seconds and a Sample-Period of 10000 milliseconds.
+
+The values show how large the WAN connection is and how busy the site is. The
+NAS MAY limit each value to a configured maximum before it is sent. The receiver
+does not see that a value was limited. The terms agreed between the operators
+can restrict which partners receive this attribute and how they use it.
+
+~~~~~~~~~~
+0                   1                   2                   3
+0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|     Type      |  Length       |        Vendor-ID = 14122
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   Vendor-ID = 14122 (cont)     | sub-type (106)|   Sub-Length  |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|           Algorithm           |          Time-Window          |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                    Downlink-Free-Capacity                     |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                     Uplink-Free-Capacity                      |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|        Sample-Period          |  Exponential-Moving-Average   |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+~~~~~~~~~~
+
+**Algorithm**: An unsigned 16 bit value encoding the algorithm used to calculate
+the free capacity parameters:
+
+- 0 - Last sample
+- 1 - Maximum free capacity
+- 2 - Minimum free capacity
+- 3 - Median free capacity
+- 4 - Linear-Average free capacity
+- 5 - Exponential-Average free capacity
+- 6 - Percentile of the free capacity
+
+For algorithm 6, the N valid samples are sorted in ascending order and the value
+at position (P x N + 99) / 100 is reported, in integer arithmetic, where P is the
+percentile. With P = 5 and N = 90, this is the 5th lowest sample. Low percentiles
+describe the busy moments.
+
+**Time-Window**: An unsigned 16 bit value representing the time in seconds that
+the samples cover. Set to zero when algorithm is 0 or 5.
+
+**Downlink-Free-Capacity**: An unsigned 32 bit value representing the calculated
+free capacity from the Internet to the access network in units of 1000 bits per
+second, rounded down. The value 0xFFFFFFFF means that it is not known.
+
+**Uplink-Free-Capacity**: An unsigned 32 bit value representing the calculated
+free capacity from the access network to the Internet in units of 1000 bits per
+second, rounded down. The value 0xFFFFFFFF means that it is not known.
+
+**Sample-Period**: An unsigned 16 bit value representing the sample period in
+milliseconds. Unlike in WBA-WAN-RTT, it is set for all algorithms, because the
+result depends on the time over which each sample is averaged. It SHOULD be at
+least twice the time between two updates of the counters that are used.
+
+**Exponential-Moving-Average**: An unsigned 16 bit value. When algorithm is 5, it
+is the weight n of the exponential moving average, as in WBA-WAN-RTT. When
+algorithm is 6, this field has the percentile P, from 1 to 99. Set to zero for
+all other algorithms.
+
+A receiver ignores an instance with an algorithm it does not know or with a
+percentile outside 1 to 99.
+
 
 ---
 
@@ -670,6 +779,7 @@ may be found in which kinds of packets, and in what quantity.
 | 0+      | 0      | 0      | 0        | 0+          | 103             | WBA-Station-Count|
 | 0+      | 0      | 0      | 0        | 0+          | 104             | WBA-Min-RSSI|
 | 0-1     | 0      | 0      | 0        | 0-1         | 105             | WBA-Wi-Fi-Global-OC|
+| 0+      | 0      | 0      | 0        | 0+          | 106             | WBA-WAN-Free-Capacity|
 
 
 The following table defines the meaning of the above table entries.
